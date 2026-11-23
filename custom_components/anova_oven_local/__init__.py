@@ -119,7 +119,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     await async_register_panel(
         hass,
-        frontend_url_path="anova",
+        frontend_url_path="anova-oven",
         webcomponent_name="anova-oven-panel",
         sidebar_title=conf["sidebar_title"],
         sidebar_icon=conf["sidebar_icon"],

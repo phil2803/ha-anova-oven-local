@@ -4,7 +4,7 @@ Home Assistant control for Anova Precision Ovens (APO v1) running **without the 
 [anova-oven-rs](https://github.com/robdimsdale/anova-oven-rs) in local mode. That server already gives Home
 Assistant the oven's entities over MQTT. This repo adds the layer on top:
 
-- **An "Anova" sidebar panel** with **multi-step recipes**. Steps can be preheat (optionally waiting for you),
+- **An "Anova" sidebar panel** (at `/anova-oven`) with **multi-step recipes**. Steps can be preheat (optionally waiting for you),
   dry or sous vide (wet bulb), steam %, elements, fan, and end on a timer (h:mm, days allowed), a probe target,
   "when I move it on", or **a rest that ends when the oven or probe cools to a temperature**. Each oven card shows
   the live temperature → setpoint, probe → target and an h:mm:ss countdown, with Stop / Next step / Skip. Every cook
@@ -23,9 +23,11 @@ Assistant the oven's entities over MQTT. This repo adds the layer on top:
   server doesn't expose: boiler and evaporator temperature and power, top/bottom bulb, fan, steam mode,
   elements, vent.
 
-> **Status: early (0.1.0).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) daily
-> since November 2026. This exact packaging (the generated YAML, the integration's YAML config) hasn't been
-> installed fresh anywhere yet. Please open an issue if something doesn't load.
+> **Status: early (0.1.0).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
+> about a week. This exact packaging (the generated YAML, the integration's YAML config) hasn't been installed fresh
+> anywhere yet. Not yet tried on a real cook: the +15 / +30 min buttons, and the probe-stage fallback (it isn't known
+> whether the oven moves on by itself). A booked "Probe, then timer" start also sets the oven's Ends on to match.
+> Please open an issue if something doesn't load or behave.
 
 ## What you need
 
