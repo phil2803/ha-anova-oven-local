@@ -1,0 +1,350 @@
+# One oven's page (a sections view). Made into dashboard YAML by tools/make_package.py.
+title: __NAME__ oven
+path: __ID__
+icon: mdi:stove
+type: sections
+max_columns: 2
+sections:
+- type: grid
+  cards:
+  - type: heading
+    heading: __NAME__ oven
+    icon: mdi:stove
+  - type: markdown
+    grid_options:
+      columns: full
+    content: '{%- set o = ''__ID__'' %}{%- set t = states[''sensor.'' ~ o ~ ''_temperature''] %}{%- set lu = t.last_updated
+      if t else none %}{%- set when = as_local(lu).strftime(''%a %H:%M'') if lu else ''never'' %}{%- if is_state(''binary_sensor.''
+      ~ o ~ ''_connected'', ''on'') %}<ha-alert alert-type="success">Connected to the local oven server. {{ states(''sensor.''
+      ~ o ~ ''_mode'') }}</ha-alert>{%- elif is_state(''binary_sensor.'' ~ o ~ ''_cooking'', ''on'') %}<ha-alert
+      alert-type="error" title="Lost contact mid-cook">Nothing heard since {{ when }}. The oven keeps cooking by
+      itself; use its own controls. Power-cycle it at the wall when safe.</ha-alert>{%- else %}<ha-alert alert-type="info">Not
+      connected (last heard {{ when }}): switched off at the wall, or the local server is down.</ha-alert>{%- endif
+      %}'
+  - type: thermostat
+    entity: climate.__ID__
+    name: __NAME__ oven
+    features:
+    - type: climate-hvac-modes
+      hvac_modes:
+      - 'off'
+      - heat
+    grid_options:
+      columns: full
+  - type: tile
+    entity: sensor.__ID___temperature
+    name: Dry bulb
+    icon: mdi:stove
+    grid_options:
+      columns: 4
+  - type: tile
+    entity: sensor.__ID___wet_bulb_temperature
+    name: Wet bulb
+    icon: mdi:water-thermometer
+    grid_options:
+      columns: 4
+  - type: tile
+    entity: sensor.__ID___probe_temperature
+    name: Probe
+    icon: mdi:thermometer-probe
+    grid_options:
+      columns: 4
+  - type: tile
+    entity: sensor.__ID___steam
+    name: Humidity
+    icon: mdi:water-percent
+    grid_options:
+      columns: 4
+  - type: tile
+    entity: sensor.__ID___boiler_temperature
+    name: Boiler
+    icon: mdi:kettle-steam
+    grid_options:
+      columns: 4
+  - type: tile
+    entity: sensor.__ID___evaporator_temperature
+    name: Evaporator
+    icon: mdi:heat-wave
+    grid_options:
+      columns: 4
+  - type: entities
+    title: Current cook
+    state_color: true
+    entities:
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'off'
+      row:
+        entity: sensor.__ID___mode
+        name: Not cooking
+        icon: mdi:stove
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: sensor.__ID___stage_ends_at
+        name: Time left
+        format: relative
+        icon: mdi:timer-sand
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: sensor.__ID___doing
+        name: Doing
+        icon: mdi:stove
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: sensor.__ID___stage
+        name: Stage
+        icon: mdi:format-list-numbered
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: input_text.__ID___timer_now
+        name: Change the timer (h:mm, or 1d 4:00)
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        type: buttons
+        entities:
+        - entity: script.__ID___extend_timer
+          name: +15 min
+          icon: mdi:timer-plus-outline
+          tap_action:
+            action: perform-action
+            perform_action: script.__ID___extend_timer
+            data:
+              minutes: 15
+        - entity: script.__ID___extend_timer
+          name: +30 min
+          icon: mdi:timer-plus-outline
+          tap_action:
+            action: perform-action
+            perform_action: script.__ID___extend_timer
+            data:
+              minutes: 30
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: input_number.__ID___temp_now
+        name: Change the temperature
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___next_stage_ready
+        state: 'on'
+      row:
+        entity: button.__ID___next_stage
+        name: Next step (waiting for you)
+    - entity: light.__ID___lamp
+      name: Lamp
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: button.__ID___stop
+        name: Stop the cook
+    grid_options:
+      columns: full
+  - type: markdown
+    grid_options:
+      columns: full
+    content: '{%- set o = ''__ID__'' %}{%- set ends = states(''input_select.'' ~ o ~ ''_ends_on'') %}{%- set t =
+      states(''number.'' ~ o ~ ''_manual_temperature'') | float(0) | round(0) | int %}{%- set m = states(''number.''
+      ~ o ~ ''_manual_timer'') | int(0) %}{%- set pr = states(''number.'' ~ o ~ ''_manual_probe_target'') | float(0)
+      | round(0) | int %}{%- set pre = states(''select.'' ~ o ~ ''_manual_preheat'') %}{%- set st = states(''number.''
+      ~ o ~ ''_manual_steam'') | float(0) | round(0) | int %}**Next cook:** {{ t }} °C{{ '', steam '' ~ st ~ ''%''
+      if st > 0 }}{{ '', preheat then wait for me'' if ''wait'' in pre else ('', preheat first'' if ''start'' in
+      pre else '''') }}{%- set m = states(''input_text.'' ~ o ~ ''_cook_time'') or (m ~ '' min'') %}{%- if ends
+      == ''Timer'' %}, {{ m }}{%- elif ends == ''Probe'' %}, until the probe reads {{ pr }} °C{%- elif ends == ''Probe,
+      then timer'' %}, until the probe reads {{ pr }} °C, then {{ m }} more{%- else %}, until I stop it{%- endif
+      %}{{ '', then **off**'' if is_state(''select.'' ~ o ~ ''_manual_at_end'', ''Turn the oven off'') and ends
+      != ''When I say'' else ('', then keeps holding'' if ends != ''When I say'' else '''') }}.{%- if not is_state(''input_select.''
+      ~ o ~ ''_scheduled_cook'', ''Nothing scheduled'') %}
+
+
+      <ha-alert alert-type="info">Booked to start {{ (state_attr(''input_datetime.'' ~ o ~ ''_scheduled_start'',
+      ''timestamp'') | timestamp_custom(''%a %H:%M'')) }}</ha-alert>{%- endif %}'
+  - type: entities
+    title: Set up the cook
+    state_color: true
+    entities:
+    - entity: number.__ID___manual_temperature
+      name: Temperature (next cook)
+    - entity: input_select.__ID___ends_on
+      name: Ends on
+    - type: conditional
+      conditions:
+      - entity: input_select.__ID___ends_on
+        state:
+        - Timer
+        - Probe, then timer
+      row:
+        entity: input_text.__ID___cook_time
+        name: Cook time (h:mm, or 1d 4:00)
+    - type: conditional
+      conditions:
+      - entity: input_select.__ID___ends_on
+        state:
+        - Probe
+        - Probe, then timer
+      row:
+        entity: number.__ID___manual_probe_target
+        name: Probe target
+    - type: conditional
+      conditions:
+      - entity: input_select.__ID___ends_on
+        state_not: When I say
+      row:
+        entity: select.__ID___manual_at_end
+        name: At the end
+    - entity: select.__ID___manual_preheat
+      name: Preheat
+    - type: section
+      label: Start
+    - type: button
+      name: Start now (same as Heat on the dial)
+      icon: mdi:play
+      action_name: Start
+      tap_action:
+        action: perform-action
+        perform_action: script.__ID___start
+        data: {}
+    - entity: number.__ID___start_in_minutes
+      name: …or start in (minutes)
+    - type: button
+      name: Start after those minutes
+      icon: mdi:timer-play-outline
+      action_name: Book
+      tap_action:
+        action: perform-action
+        perform_action: script.__ID___schedule_start
+        data:
+          when: in
+          what: New cook
+    - entity: input_datetime.__ID___scheduled_start
+      name: …or start at
+    - type: button
+      name: Start at that time
+      icon: mdi:clock-start
+      action_name: Book
+      tap_action:
+        action: perform-action
+        perform_action: script.__ID___schedule_start
+        data:
+          when: at
+          what: New cook
+    - type: conditional
+      conditions:
+      - entity: input_select.__ID___scheduled_cook
+        state_not: Nothing scheduled
+      row:
+        type: button
+        name: Cancel the booked start
+        icon: mdi:cancel
+        action_name: Cancel
+        tap_action:
+          action: perform-action
+          perform_action: script.__ID___schedule_start
+          data:
+            cancel: true
+    - type: section
+      label: Rarely changed
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'off'
+      row:
+        entity: select.__ID___manual_mode
+        name: Mode
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        type: attribute
+        entity: sensor.__ID___doing
+        attribute: mode
+        name: Mode (fixed until the oven stops)
+        icon: mdi:lock-outline
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'off'
+      row:
+        entity: select.__ID___manual_elements
+        name: Heating elements
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        type: attribute
+        entity: sensor.__ID___doing
+        attribute: elements_now
+        name: Elements heating now
+        icon: mdi:lock-outline
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'off'
+      row:
+        entity: number.__ID___manual_steam
+        name: Steam %
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        type: attribute
+        entity: sensor.__ID___doing
+        attribute: steam_now
+        name: Steam now
+        icon: mdi:lock-outline
+    grid_options:
+      columns: full
+  - type: history-graph
+    title: Temperature — last 24h
+    hours_to_show: 24
+    entities:
+    - entity: climate.__ID__
+      name: __NAME__ oven
+    - entity: sensor.__ID___temperature
+      name: Dry bulb
+    - entity: sensor.__ID___wet_bulb_temperature
+      name: Wet bulb
+    - entity: sensor.__ID___probe_temperature
+      name: Probe (food)
+    grid_options:
+      columns: full
+      rows: 4
+  - type: history-graph
+    title: Steam — last 6h
+    hours_to_show: 6
+    entities:
+    - entity: sensor.__ID___boiler_temperature
+      name: Boiler °C
+    - entity: sensor.__ID___evaporator_temperature
+      name: Evaporator °C
+    - entity: sensor.__ID___steam
+      name: Humidity %
+    - entity: sensor.__ID___boiler_power
+      name: Boiler W
+    - entity: sensor.__ID___evaporator_power
+      name: Evaporator W
+    grid_options:
+      columns: full
+      rows: 6

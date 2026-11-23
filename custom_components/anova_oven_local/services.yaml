@@ -1,0 +1,21 @@
+save_recipe:
+  fields:
+    name:
+      required: true
+      selector:
+        text: {}
+    stages:
+      required: true
+      selector:
+        object: {}
+    old_name:
+      required: false
+      selector:
+        text: {}
+delete_recipe:
+  fields:
+    name:
+      required: true
+      selector:
+        text: {}
+list_recipes: {}
