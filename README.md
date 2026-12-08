@@ -23,7 +23,7 @@ Assistant the oven's entities over MQTT. This repo adds the layer on top:
   server doesn't expose: boiler and evaporator temperature and power, top/bottom bulb, fan, steam mode,
   elements, vent.
 
-> **Status: early (0.1.0).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
+> **Status: early (0.1.1).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
 > about a week. This exact packaging (the generated YAML, the integration's YAML config) hasn't been installed fresh
 > anywhere yet. Not yet tried on a real cook: the +15 / +30 min buttons, and the probe-stage fallback (it isn't known
 > whether the oven moves on by itself). A booked "Probe, then timer" start also sets the oven's Ends on to match.
@@ -119,4 +119,5 @@ Check the configuration, then restart.
 Everything here works through [anova-oven-rs](https://github.com/robdimsdale/anova-oven-rs) by Rob Dimsdale-Zucker
 and contributors; this repo only adds the Home Assistant side. Not affiliated with Anova.
 
-MIT licence, see [LICENSE](LICENSE).
+MIT licence, see [LICENSE](LICENSE). The panel ships its own copy of [Lit](https://lit.dev) 3.3.3
+(`frontend/lit-core.min.js`, BSD-3-Clause, see `frontend/lit-core.LICENSE.txt`), so it loads nothing from the internet.

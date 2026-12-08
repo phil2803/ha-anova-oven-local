@@ -8,7 +8,7 @@ import {
   LitElement,
   html,
   css,
-} from "https://unpkg.com/lit-element@2.4.0/lit-element.js?module";
+} from "./lit-core.min.js"; // Lit 3.3.3, bundled (BSD-3-Clause, see lit-core.LICENSE.txt)
 
 // Set from the panel config: [{ id, name, topic, steam, view }].
 let OVENS = [];
