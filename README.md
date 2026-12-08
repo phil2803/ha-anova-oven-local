@@ -198,7 +198,9 @@ Check the configuration, then restart.
 
 ## Known limits
 
-- The server can't change mode (dry/wet bulb), elements or steam mid-cook. The page shows those read-only while cooking.
+- anova-oven-rs can't yet change mode (dry/wet bulb), elements or steam mid-cook, so the page shows those read-only
+  while cooking. [anova-oven-rs PR #106](https://github.com/robdimsdale/anova-oven-rs/pull/106) adds it (in use on
+  the two ovens this was built on); once it's merged, this integration will get the controls too.
 - Humidity reads 0 % in steam-percentage mode: the oven only reports relative humidity in sous vide mode or idle.
 - Setpoints are whole °C.
 - Not tested on 120 V ovens or with °F.
