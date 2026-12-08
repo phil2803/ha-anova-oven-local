@@ -29,23 +29,112 @@ Assistant the oven's entities over MQTT. This repo adds the layer on top:
 > whether the oven moves on by itself). A booked "Probe, then timer" start also sets the oven's Ends on to match.
 > Please open an issue if something doesn't load or behave.
 
+## Before you start
+
+This is for people comfortable running a small Linux server and changing DNS on their network. Know this first:
+
+- **This integration is only the Home Assistant side.** The oven talks to
+  [anova-oven-rs](https://github.com/robdimsdale/anova-oven-rs), a separate server you run yourself, one per oven.
+  HACS can't install that part; see [Setting up the server](#setting-up-the-server) below.
+- **There are no ready-made server builds.** You build it from source with Rust (one command, but it needs a machine
+  with about 4 GB of RAM while it builds).
+- **The oven has to be redirected.** It connects to Anova's cloud by name; a DNS answer on your network sends it to
+  your server instead. You need a router or DNS server that lets you do that.
+- **Anova's phone app stops working with the oven** once it is redirected, and so do cloud-based integrations.
+  Home Assistant becomes the way you control it. Undo the DNS change and power-cycle the oven to go back.
+- anova-oven-rs is a personal project, written for its author's own oven. It isn't an Anova product, and neither
+  is this.
+
 ## What you need
 
-1. **anova-oven-rs in local mode, one server per oven.** Follow its README and
-   [docs/oven-cloud-emulation.md](https://github.com/robdimsdale/anova-oven-rs/blob/main/docs/oven-cloud-emulation.md):
-   the server answers for `iot-prod.anovaculinary.io`, and the oven is pointed at it through DNS. A small LXC or VM
-   per server is plenty.
-   - Only the oven should get the redirected DNS. One way: run dnsmasq next to the server, answering
-     `iot-prod.anovaculinary.io` with the server's IP and forwarding everything else. Then give **just the oven's
-     DHCP lease** that dnsmasq as its DNS server (DHCP option 6), and power-cycle the oven. A router-wide DNS record
-     would also take any other Anova device off the cloud.
-   - **Two ovens:** each server needs its own `ANOVA_MQTT_CLIENT_ID`, `ANOVA_MQTT_TOPIC_PREFIX` and
-     `ANOVA_MQTT_DEVICE_ID`. Device ids come from
-     [anova-oven-rs PR #100](https://github.com/robdimsdale/anova-oven-rs/pull/100). Until that is merged, a second
-     oven needs that patch built in.
+1. **anova-oven-rs in local mode, one server per oven**, with the oven redirected to it: see
+   [Setting up the server](#setting-up-the-server).
 2. **MQTT** in Home Assistant, the same broker the servers publish to.
 3. **Home Assistant 2025.10 or later** (the package uses `default_entity_id`).
 4. For notifications with buttons, the **Home Assistant companion app**.
+
+## Setting up the server
+
+This is how the two ovens this was built on are set up: one small Debian LXC per oven on Proxmox (1 core, 256 MB).
+Any always-on Linux machine on the same network will do. Rob's
+[docs](https://github.com/robdimsdale/anova-oven-rs/tree/main/docs) have the details, especially
+[oven-cloud-emulation.md](https://github.com/robdimsdale/anova-oven-rs/blob/main/docs/oven-cloud-emulation.md)
+(redirecting the oven) and [home-assistant.md](https://github.com/robdimsdale/anova-oven-rs/blob/main/docs/home-assistant.md)
+(every setting).
+
+**1. Build it.** On a machine with Rust ([rustup](https://rustup.rs)) and git:
+
+```sh
+git clone https://github.com/robdimsdale/anova-oven-rs
+cd anova-oven-rs
+cargo build --release -p anova-oven-server
+sudo install target/release/anova-oven-server /usr/local/bin/
+```
+
+Building needs about 4 GB of RAM; give a small container more while it builds, or build elsewhere and copy the
+binary across (same CPU type).
+
+**2. Its settings**, in `/etc/anova-oven.env` (readable by root only, it holds the MQTT password):
+
+```sh
+ANOVA_MODE=local
+ANOVA_TIMEZONE=Australia/Adelaide          # yours
+ANOVA_DATA_DIR=/var/lib/anova-oven
+ANOVA_BIND=127.0.0.1:8080                  # the server's web UI / HTTP API; it has no login, so keep it local
+ANOVA_DEVICE_BIND=0.0.0.0:443              # where the oven connects
+ANOVA_MQTT_URL=mqtt://<home-assistant-ip>:1883
+ANOVA_MQTT_USERNAME=<mqtt user>
+ANOVA_MQTT_PASSWORD=<mqtt password>
+# A second oven's server also needs its own:
+# ANOVA_MQTT_CLIENT_ID=anova-outdoor-oven-server
+# ANOVA_MQTT_TOPIC_PREFIX=anova/outdoor_oven
+# ANOVA_MQTT_DEVICE_ID=anova_outdoor_oven
+# ANOVA_MQTT_DEVICE_NAME=Anova Outdoor Oven
+```
+
+The server makes its own certificate for the oven's connection at start-up; there's nothing to set up for that.
+
+**3. Run it as a service**, `/etc/systemd/system/anova-oven.service`:
+
+```ini
+[Unit]
+Description=Local Anova oven server (anova-oven-rs)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/anova-oven.env
+ExecStart=/usr/local/bin/anova-oven-server
+Restart=always
+RestartSec=5
+DynamicUser=yes
+StateDirectory=anova-oven
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload && sudo systemctl enable --now anova-oven
+journalctl -u anova-oven -f
+```
+
+Give the server a fixed IP address (a DHCP reservation is fine).
+
+**4. Redirect the oven.** Make `iot-prod.anovaculinary.io` resolve to the server's IP for the oven:
+
+- simplest: a static DNS record (A record) on your router, if it has local DNS (MikroTik, OpenWrt, pfSense,
+  Pi-hole, AdGuard Home and others do). This redirects *every* Anova device on the network;
+- or only the oven: run dnsmasq next to the server, answering that one name and forwarding everything else, and
+  give just the oven's DHCP lease that DNS server (DHCP option 6).
+
+Then **power-cycle the oven** (it only looks the name up when it connects). Within a minute the log shows the
+oven connecting, and the oven's entities appear in Home Assistant under the MQTT integration.
+
+**Going back to Anova's cloud:** remove the DNS record and power-cycle the oven.
 
 ## Install
 
