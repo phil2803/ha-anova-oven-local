@@ -12,18 +12,17 @@ Assistant the oven's entities over MQTT. This repo adds the layer on top:
 - **A package per oven** (helpers, template sensors, scripts, automations):
   - the thermostat dial (Off / Heat / temperature) bridged to the server, kept in sync with the running cook;
   - cook time as **h:mm or "1d 4:00"**, so timer cooks can run past the server's 24 h box;
-  - change the temperature or timer mid-cook, and +15 / +30 min buttons;
+  - change the temperature, timer, mode (dry / sous vide), heating elements, steam and "at the end" mid-cook,
+    and +15 / +30 min buttons;
   - **"Probe, then timer"** cooks, and **delayed start** ("in 90 min" or "at 16:30") that survives a restart;
   - phone notifications (hot, at temperature, waiting for you with a **Next step** button, done with **Stop**,
     lost contact, water tank empty, fault);
   - a fallback that moves a probe stage on if the oven doesn't, and the cool-down rest steps.
 - **An oven page** (dashboard view): status, dial, dry / wet bulb / probe / humidity / boiler / evaporator,
   current cook, set up the next cook, start now / in / at, graphs.
-- **`tools/anova-extra-sensors.py`**, run next to the server. It adds the dial (`climate.<id>`) and the fields the
-  server doesn't expose: boiler and evaporator temperature and power, top/bottom bulb, fan, steam mode,
-  elements, vent.
+- **`tools/anova-extra-sensors.py`**, run next to the server. It adds the dial (`climate.<id>`).
 
-> **Status: early (0.1.1).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
+> **Status: early (0.1.2).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
 > about a week. This exact packaging (the generated YAML, the integration's YAML config) hasn't been installed fresh
 > anywhere yet. Not yet tried on a real cook: the +15 / +30 min buttons, and the probe-stage fallback (it isn't known
 > whether the oven moves on by itself). A booked "Probe, then timer" start also sets the oven's Ends on to match.
@@ -48,7 +47,8 @@ This is for people comfortable running a small Linux server and changing DNS on 
 ## What you need
 
 1. **anova-oven-rs in local mode, one server per oven**, with the oven redirected to it: see
-   [Setting up the server](#setting-up-the-server).
+   [Setting up the server](#setting-up-the-server). Build it from `main` as of 10 Dec 2026 or later
+   (commit `ac31144`): that's where the mid-cook controls and the boiler / evaporator sensors come from.
 2. **MQTT** in Home Assistant, the same broker the servers publish to.
 3. **Home Assistant 2025.10 or later** (the package uses `default_entity_id`).
 4. For notifications with buttons, the **Home Assistant companion app**.
@@ -134,6 +134,10 @@ Give the server a fixed IP address (a DHCP reservation is fine).
 Then **power-cycle the oven** (it only looks the name up when it connects). Within a minute the log shows the
 oven connecting, and the oven's entities appear in Home Assistant under the MQTT integration.
 
+**5. Turn on the steam sensors.** The server adds boiler and evaporator temperature and power as diagnostic
+entities, disabled by default; the oven page graphs them. In Settings → Devices & services → MQTT → the oven's
+device, open the hidden diagnostic entities and enable those four.
+
 **Going back to Anova's cloud:** remove the DNS record and power-cycle the oven.
 
 ## Install
@@ -145,10 +149,13 @@ python3 anova-extra-sensors.py /etc/anova-oven.env
 ```
 
 It reads the server's own env file (broker, login, topic prefix, device id). Run it again after a broker reset,
-or with `--remove` to delete those entities.
+or with `--remove` to delete the dial.
 
-**2. The integration (panel and recipes).** In HACS: ⋮ → Custom repositories → this repo's URL, type Integration.
-Install "Anova Oven (local)" and restart. Or copy `custom_components/anova_oven_local` into `/config/custom_components/`.
+**2. The integration (panel and recipes).** In HACS, search for **Anova Oven (local)**, download it and restart
+Home Assistant.
+
+If it doesn't show up in the search, add it by hand: HACS → ⋮ → Custom repositories → this repo's URL, type
+Integration. Or copy `custom_components/anova_oven_local` into `/config/custom_components/`.
 
 **3. A package per oven.** Make each with Python 3 (standard library only):
 
@@ -193,16 +200,24 @@ Check the configuration, then restart.
 - **Panel → Recipes:** New recipe, add steps, Save. Run on either oven; a running cook asks before it's replaced.
   "Last cook → Save as a recipe…" turns what the oven just did into steps, with real times.
 - **Oven page:** set up the next cook (temperature, ends on, cook time, probe, at the end, preheat), then Start now,
-  start in N minutes, or start at a time. While cooking, change the temperature or timer or add time.
+  start in N minutes, or start at a time. While cooking, change the temperature or timer, add time, or change
+  the mode, heating elements, steam and "at the end"; those rows act on the oven straight away. The oven refuses
+  sous vide (wet bulb) while steam is off, so turn steam up first. An oven made with `--no-steam` has no mode or
+  steam controls on its page.
 - **Dial:** Heat starts the next cook as set up; Off stops; turning it changes the running cook's temperature.
+
+## Upgrading from 0.1.1
+
+- Rebuild the server from current `main` (see [What you need](#what-you-need)).
+- **Before** restarting the upgraded server, run the new `anova-extra-sensors.py` once on each server. It deletes the
+  sensors older versions added (boiler, evaporator, fan, vent and the rest), which the server now publishes itself.
+  If you upgraded the server first and now have entities ending in `_2`: delete the old ones, then rename the `_2`
+  ones to drop the suffix.
+- Re-run `make_package.py`, copy the new `out/<id>.yaml` to `/config/packages/`, and replace the oven view with the
+  new `out/<id>.view.yaml`. The HACS update only changes the panel, not the package or the page.
 
 ## Known limits
 
-- anova-oven-rs can't yet change mode (dry/wet bulb), elements or steam mid-cook, so the page shows those read-only
-  while cooking. [anova-oven-rs PR #106](https://github.com/robdimsdale/anova-oven-rs/pull/106) adds it (in use on
-  the two ovens this was built on); once it's merged, this integration will get the controls too.
-- Humidity reads 0 % in steam-percentage mode: the oven only reports relative humidity in sous vide mode or idle.
-- Setpoints are whole °C.
 - Not tested on 120 V ovens or with °F.
 
 ## Credits and licence

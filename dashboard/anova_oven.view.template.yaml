@@ -143,6 +143,13 @@ sections:
         name: Change the temperature
     - type: conditional
       conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
+        entity: select.__ID___set_at_end
+        name: At the end (this cook)
+    - type: conditional
+      conditions:
       - entity: binary_sensor.__ID___next_stage_ready
         state: 'on'
       row:
@@ -262,7 +269,8 @@ sections:
           data:
             cancel: true
     - type: section
-      label: Rarely changed
+      label: Rarely changed (while cooking, these change the oven now)
+    #STEAM-ONLY{
     - type: conditional
       conditions:
       - entity: binary_sensor.__ID___cooking
@@ -275,11 +283,19 @@ sections:
       - entity: binary_sensor.__ID___cooking
         state: 'on'
       row:
+        entity: select.__ID___set_mode
+        name: Mode (changes the oven now; set steam first for sous vide)
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
         type: attribute
         entity: sensor.__ID___doing
         attribute: mode
-        name: Mode (fixed until the oven stops)
-        icon: mdi:lock-outline
+        name: Mode now
+        icon: mdi:stove
+    #}STEAM-ONLY
     - type: conditional
       conditions:
       - entity: binary_sensor.__ID___cooking
@@ -292,11 +308,19 @@ sections:
       - entity: binary_sensor.__ID___cooking
         state: 'on'
       row:
+        entity: select.__ID___set_elements
+        name: Heating elements (changes the oven now)
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
         type: attribute
         entity: sensor.__ID___doing
         attribute: elements_now
         name: Elements heating now
-        icon: mdi:lock-outline
+        icon: mdi:heating-coil
+    #STEAM-ONLY{
     - type: conditional
       conditions:
       - entity: binary_sensor.__ID___cooking
@@ -309,11 +333,19 @@ sections:
       - entity: binary_sensor.__ID___cooking
         state: 'on'
       row:
+        entity: number.__ID___set_steam
+        name: Steam % (changes the oven now)
+    - type: conditional
+      conditions:
+      - entity: binary_sensor.__ID___cooking
+        state: 'on'
+      row:
         type: attribute
         entity: sensor.__ID___doing
         attribute: steam_now
         name: Steam now
-        icon: mdi:lock-outline
+        icon: mdi:kettle-steam
+    #}STEAM-ONLY
     grid_options:
       columns: full
   - type: history-graph

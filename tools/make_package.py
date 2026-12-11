@@ -50,6 +50,13 @@ def main() -> int:
 
     def fill(path: str) -> str:
         text = open(path, encoding="utf-8").read()
+        # Lines between "#STEAM-ONLY{" and "#}STEAM-ONLY" (mode and steam controls) are left
+        # out for a --no-steam oven; for other ovens only the marker lines go.
+        if a.no_steam:
+            text = re.sub(r"^[ \t]*#STEAM-ONLY\{\n.*?^[ \t]*#\}STEAM-ONLY\n", "", text, flags=re.S | re.M)
+        text = re.sub(r"^[ \t]*#(STEAM-ONLY\{|\}STEAM-ONLY)\n", "", text, flags=re.M)
+        if "STEAM-ONLY" in text:
+            sys.exit(f"{path}: unmatched STEAM-ONLY marker")
         for k, v in tokens.items():
             text = text.replace(k, v)
         left = re.findall(r"__[A-Z]+__", text)
