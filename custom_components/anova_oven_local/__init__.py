@@ -30,7 +30,7 @@ from homeassistant.helpers.typing import ConfigType
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "anova_oven_local"
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 STORAGE_KEY = f"{DOMAIN}.recipes"
 STORAGE_VERSION = 1
 URL_BASE = "/anova_oven_local"

@@ -169,6 +169,20 @@ sections:
   - type: markdown
     grid_options:
       columns: full
+    content: |-
+      {%- set o = '__ID__' %}{%- set u = 'sensor.' ~ o ~ '_up_to_temperature' %}{%- set st = state_attr(u, 'started') %}
+      {%- macro dur(a, b) %}{%- set m = ((as_timestamp(b) - as_timestamp(a)) // 60) | int %}{{- (m // 60) ~ ' h ' ~ (m % 60) ~ ' min' if m >= 60 else m ~ ' min' -}}{%- endmacro %}
+      {%- if st %}{%- set cooking = is_state('binary_sensor.' ~ o ~ '_cooking', 'on') %}{%- set en = state_attr(u, 'ended') %}{%- set r = states(u) %}{%- set sp = state_attr(u, 'setpoint') %}
+      **{{ 'This cook' if cooking else 'Last cook' }}** ({{ as_local(as_datetime(st)).strftime('%a') }})
+
+      | Started | Up to {{ sp }} °C | Heat-up | {{ 'Running' if cooking else 'Ran' }} |
+      |:-:|:-:|:-:|:-:|
+      | {{ as_local(as_datetime(st)).strftime('%H:%M') }} | {{ as_local(as_datetime(r)).strftime('%H:%M') if r not in ['unknown', 'unavailable'] else ('heating…' if cooking else 'never') }} | {{ dur(st, r) if r not in ['unknown', 'unavailable'] else '–' }} | {{ dur(st, now() if cooking or not en else en) }}{{ (' (ended ' ~ as_local(as_datetime(en)).strftime('%H:%M') ~ ')') if en and not cooking }} |
+      {%- elif is_state('binary_sensor.' ~ o ~ '_cooking', 'on') %}Start and up-to-temperature times begin with the next cook.
+      {%- endif %}
+  - type: markdown
+    grid_options:
+      columns: full
     content: '{%- set o = ''__ID__'' %}{%- set ends = states(''input_select.'' ~ o ~ ''_ends_on'') %}{%- set t =
       states(''number.'' ~ o ~ ''_manual_temperature'') | float(0) | round(0) | int %}{%- set m = states(''number.''
       ~ o ~ ''_manual_timer'') | int(0) %}{%- set pr = states(''number.'' ~ o ~ ''_manual_probe_target'') | float(0)
@@ -185,6 +199,19 @@ sections:
 
       <ha-alert alert-type="info">Booked to start {{ (state_attr(''input_datetime.'' ~ o ~ ''_scheduled_start'',
       ''timestamp'') | timestamp_custom(''%a %H:%M'')) }}</ha-alert>{%- endif %}'
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: input_text.__ID___message
+      state_not:
+      - ''
+      - unknown
+      - unavailable
+    card:
+      type: markdown
+      content: <ha-alert alert-type="error">**{{ states('input_text.__ID___message') }}**</ha-alert>
+    grid_options:
+      columns: full
   - type: entities
     title: Set up the cook
     state_color: true
@@ -346,6 +373,32 @@ sections:
         name: Steam now
         icon: mdi:kettle-steam
     #}STEAM-ONLY
+    grid_options:
+      columns: full
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: binary_sensor.__ID___cooking
+      state: 'off'
+    card:
+      type: entities
+      title: Maintenance
+      state_color: true
+      entities:
+      - entity: binary_sensor.__ID___descale_required
+        name: Descale required
+      - type: button
+        name: Descale
+        icon: mdi:spray-bottle
+        action_name: Open descale
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.__ID___descale
+          confirmation:
+            text: Open the oven's descale screen? Put the tray on the bottom and descaler (or water) in the tank,
+              then press Start on the oven.
     grid_options:
       columns: full
   - type: history-graph

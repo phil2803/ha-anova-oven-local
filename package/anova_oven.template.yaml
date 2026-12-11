@@ -28,6 +28,12 @@ input_text:
     name: "__NAME__ oven rest plan"
     max: 255
     icon: mdi:snowflake-thermometer
+  # The last change the oven refused, for the red card on the oven page (automation
+  # __ID___control_messages). Empty = nothing to show.
+  __ID___message:
+    name: "__NAME__ oven message"
+    max: 255
+    icon: mdi:alert-circle-outline
 
 input_number:
   __ID___temp_now:
@@ -147,6 +153,30 @@ template:
           draft: >
             {%- set j = trigger.payload_json if trigger.payload_json is mapping else {} %}{%- set was = this.state if this is defined and this.state is defined else 'idle' %}{%- set attrs = this.attributes if this is defined and this.attributes is defined else {} %}{%- set cooking = j.get('mode') == 'cook' %}{%- set ea = attrs.get('ended_at') %}{%- set resumed = cooking and was == 'done' and ea is not none and (now() - as_datetime(ea)).total_seconds() < 1800 %}{%- set fresh = cooking and was != 'recording' and not resumed %}{%- if fresh %}{{ {'temp': states('number.__ID___manual_temperature') | float(0) | round(0) | int, 'mode': 'wet' if 'Sous vide' in states('select.__ID___manual_mode') else 'dry', 'steam': states('number.__ID___manual_steam') | float(0) | round(0) | int, 'elements': states('select.__ID___manual_elements'), 'preheat': states('select.__ID___manual_preheat'), 'title': j.get('recipe_title')} }}{%- else %}{{ attrs.get('draft') }}{%- endif %}
 
+  # When the oven first got within 1 °C of its setpoint this cook (the bulb it works on: wet in
+  # sous vide, else dry), for the "This cook / Last cook" line on the oven page. Attributes
+  # started / ended / setpoint. Reset at each cook start, kept after the cook ends.
+  - trigger:
+      - trigger: mqtt
+        topic: __TOPIC__/state
+    sensor:
+      - name: "__NAME__ oven up to temperature"
+        unique_id: __ID___up_to_temperature
+        default_entity_id: sensor.__ID___up_to_temperature
+        device_class: timestamp
+        icon: mdi:thermometer-check
+        state: >
+          {%- set j = trigger.payload_json if trigger.payload_json is mapping else {} %}{%- set a = this.attributes if this is defined and this.attributes is defined else {} %}{%- set cooking = (j.get('mode') == 'cook') if j else a.get('cooking', false) %}{%- set fresh = cooking and a.get('cooking') == false %}{%- set old = none if fresh or this is not defined or this.state in ['unknown', 'unavailable', none, '', 'None'] else this.state %}{%- set started = none if not cooking else (now() if fresh else a.get('started')) %}{%- set wet = j.get('temperature_bulbs_mode') == 'wet' %}{%- set sp = j.get('wet_target_temperature_c') if wet else j.get('target_temperature_c') %}{%- set cur = j.get('wet_bulb_temperature_c') if wet else j.get('temperature_c') %}{%- if old is none and started and cur is number and sp is number and cur >= sp - 1 %}{{ now().isoformat(timespec='seconds') }}{%- else %}{{ old }}{%- endif %}
+        attributes:
+          cooking: >
+            {%- set j = trigger.payload_json if trigger.payload_json is mapping else {} %}{%- set a = this.attributes if this is defined and this.attributes is defined else {} %}{%- set cooking = (j.get('mode') == 'cook') if j else a.get('cooking', false) %}{{ cooking }}
+          started: >
+            {%- set j = trigger.payload_json if trigger.payload_json is mapping else {} %}{%- set a = this.attributes if this is defined and this.attributes is defined else {} %}{%- set cooking = (j.get('mode') == 'cook') if j else a.get('cooking', false) %}{%- set fresh = cooking and a.get('cooking') == false %}{{ now().isoformat(timespec='seconds') if fresh else a.get('started') }}
+          ended: >
+            {%- set j = trigger.payload_json if trigger.payload_json is mapping else {} %}{%- set a = this.attributes if this is defined and this.attributes is defined else {} %}{%- set cooking = (j.get('mode') == 'cook') if j else a.get('cooking', false) %}{%- if cooking %}{{ none }}{%- elif a.get('cooking') == true and a.get('started') %}{{ now().isoformat(timespec='seconds') }}{%- else %}{{ a.get('ended') }}{%- endif %}
+          setpoint: >
+            {%- set j = trigger.payload_json if trigger.payload_json is mapping else {} %}{%- set a = this.attributes if this is defined and this.attributes is defined else {} %}{%- set cooking = (j.get('mode') == 'cook') if j else a.get('cooking', false) %}{%- set wet = j.get('temperature_bulbs_mode') == 'wet' %}{%- set sp = j.get('wet_target_temperature_c') if wet else j.get('target_temperature_c') %}{{ (sp | round(0) | int) if (cooking and sp is number) else a.get('setpoint') }}
+
 # ---------------------------------------------------------------- scripts
 script:
   __ID___start:
@@ -181,6 +211,11 @@ script:
           - action: button.press
             target:
               entity_id: button.__ID___start_manual
+          - action: logbook.log
+            data:
+              name: "__NAME__ oven"
+              entity_id: sensor.__ID___doing
+              message: "started the next cook ({{ ends | lower }})"
           - variables:
               long: >-
                 {%- set s = states('input_text.__ID___cook_time') | lower | replace(' ', '') %}{%- set d = (s.split('d')[0] | int(0)) if 'd' in s else 0 %}{%- set hm = s.split('d')[-1] %}{{ d * 1440 + (hm.split(':')[0] | int(0)) * 60 + ((hm.split(':')[1] | int(0)) if ':' in hm else 0) }}
@@ -230,6 +265,11 @@ script:
         data:
           topic: __TOPIC__/cmd/start_manual
           payload: "{{ {'title': 'Probe ' ~ (probe | round(0) | int) ~ ' °C, then ' ~ mins ~ ' min', 'stages': stages} | to_json }}"
+      - action: logbook.log
+        data:
+          name: "__NAME__ oven"
+          entity_id: sensor.__ID___doing
+          message: "started: probe {{ probe | round(0) | int }} °C, then {{ mins }} min at {{ t | round(0) | int }} °C{{ ', then off' if off }}"
 
   __ID___schedule_start:
     alias: "__NAME__ oven: schedule a start"
@@ -337,6 +377,11 @@ script:
         data:
           topic: __TOPIC__/cmd/timer
           payload: "{{ base | int + minutes | int * 60 }}"
+      - action: logbook.log
+        data:
+          name: "__NAME__ oven"
+          entity_id: sensor.__ID___doing
+          message: "+{{ minutes }} min, timer now {{ ((base | int + minutes | int * 60) / 60) | round(0) | int }} min"
 
   __ID___run_stages:
     alias: "__NAME__ oven: run a multi-step recipe"
@@ -383,6 +428,11 @@ script:
         data:
           topic: __TOPIC__/cmd/start_manual
           payload: "{{ {'title': title | default('Recipe', true), 'stages': clean} | to_json }}"
+      - action: logbook.log
+        data:
+          name: "__NAME__ oven"
+          entity_id: sensor.__ID___doing
+          message: "started \"{{ title | default('Recipe', true) }}\" ({{ clean | count }} steps)"
 
 # ---------------------------------------------------------------- automations
 automation:
@@ -499,6 +549,11 @@ automation:
                 data:
                   topic: __TOPIC__/cmd/timer
                   payload: "{{ live_mins | int * 60 }}"
+              - action: logbook.log
+                data:
+                  name: "__NAME__ oven"
+                  entity_id: sensor.__ID___doing
+                  message: "timer changed to {{ states('input_text.__ID___timer_now') }}"
           - conditions: "{{ trigger.id == 'sync' and total | int > 0 and (live_mins | int * 60 - total | int) | abs >= 60 }}"
             sequence:
               - action: input_text.set_value
@@ -536,6 +591,11 @@ automation:
                 data:
                   topic: __TOPIC__/cmd/temperature
                   payload: "{{ box | round(0) }}"
+              - action: logbook.log
+                data:
+                  name: "__NAME__ oven"
+                  entity_id: sensor.__ID___doing
+                  message: "temperature changed to {{ box | round(0) | int }} °C"
           - conditions: "{{ trigger.id == 'sync' and sp >= 25 and (box - sp) | abs >= 0.5 }}"
             sequence:
               - action: input_number.set_value
@@ -565,6 +625,11 @@ automation:
         data:
           topic: __TOPIC__/cmd/next_stage
           payload: PRESS
+      - action: logbook.log
+        data:
+          name: "__NAME__ oven"
+          entity_id: sensor.__ID___doing
+          message: "probe reached its target but the oven hadn't moved on; sent next step"
 
   - id: __ID___rest_cooldown
     alias: "__NAME__ oven: rest step cool-down"
@@ -601,12 +666,22 @@ automation:
               - action: button.press
                 target:
                   entity_id: button.__ID___stop
+              - action: logbook.log
+                data:
+                  name: "__NAME__ oven"
+                  entity_id: sensor.__ID___doing
+                  message: "{{ e.w }} cooled to {{ e.t }} °C at the end of the rest; stopped"
           - conditions: "{{ trigger.id == 'reached' and e.get('i') is number }}"
             sequence:
               - action: mqtt.publish
                 data:
                   topic: __TOPIC__/cmd/next_stage
                   payload: PRESS
+              - action: logbook.log
+                data:
+                  name: "__NAME__ oven"
+                  entity_id: sensor.__ID___doing
+                  message: "{{ e.w }} cooled to {{ e.t }} °C; rest over, next step"
 
   - id: __ID___cook_notifications
     alias: "__NAME__ oven: cook notifications"
@@ -716,6 +791,52 @@ automation:
                   message: "{{ a.command | default('A command') }} failed{{ ': ' ~ a.reason if a.reason is defined and a.reason }}"
                   data:
                     tag: __ID___cmd
+
+  - id: __ID___control_messages
+    alias: "__NAME__ oven: dashboard messages"
+    description: >-
+      Puts a change the oven refused (the server's command_failed event) in input_text.__ID___message,
+      shown as a red card on the oven page as well as the phone notification. Cleared after 5 min or
+      when the oven stops cooking.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: event.__ID___cook
+        not_from: ["unavailable", "unknown"]
+        not_to: ["unavailable", "unknown"]
+        id: event
+      - trigger: state
+        entity_id: input_text.__ID___message
+        for:
+          minutes: 5
+        id: old
+      - trigger: state
+        entity_id: binary_sensor.__ID___cooking
+        to: "off"
+        id: stopped
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: event
+              - "{{ trigger.to_state.attributes.event_type == 'command_failed' }}"
+            sequence:
+              - action: input_text.set_value
+                target:
+                  entity_id: input_text.__ID___message
+                data:
+                  value: >-
+                    {%- set a = trigger.to_state.attributes %}{{ (now().strftime('%H:%M') ~ ' Not accepted by the oven: ' ~ (a.command | default('a change')) ~ ((': ' ~ a.reason) if a.reason is defined and a.reason else ''))[:255] }}
+          - conditions:
+              - condition: trigger
+                id: [old, stopped]
+              - "{{ states('input_text.__ID___message') not in ['', 'unknown', 'unavailable'] }}"
+            sequence:
+              - action: input_text.set_value
+                target:
+                  entity_id: input_text.__ID___message
+                data:
+                  value: ""
 
   - id: __ID___notification_buttons
     alias: "__NAME__ oven: notification buttons"

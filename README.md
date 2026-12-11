@@ -17,12 +17,14 @@ Assistant the oven's entities over MQTT. This repo adds the layer on top:
   - **"Probe, then timer"** cooks, and **delayed start** ("in 90 min" or "at 16:30") that survives a restart;
   - phone notifications (hot, at temperature, waiting for you with a **Next step** button, done with **Stop**,
     lost contact, water tank empty, fault);
-  - a fallback that moves a probe stage on if the oven doesn't, and the cool-down rest steps.
+  - a fallback that moves a probe stage on if the oven doesn't, and the cool-down rest steps;
+  - a logbook entry for each change it makes (started, temperature or timer changed, +15 min, rest over).
 - **An oven page** (dashboard view): status, dial, dry / wet bulb / probe / humidity / boiler / evaporator,
-  current cook, set up the next cook, start now / in / at, graphs.
+  current cook, when this (or the last) cook started and got up to temperature, set up the next cook,
+  start now / in / at, a red message when the oven refuses a change, descale, graphs.
 - **`tools/anova-extra-sensors.py`**, run next to the server. It adds the dial (`climate.<id>`).
 
-> **Status: early (0.1.2).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
+> **Status: early (0.1.3).** It's packaged from a setup that has run two ovens (240 V APO v1, firmware 2.1.16) for
 > about a week. This exact packaging (the generated YAML, the integration's YAML config) hasn't been installed fresh
 > anywhere yet. Not yet tried on a real cook: the +15 / +30 min buttons, and the probe-stage fallback (it isn't known
 > whether the oven moves on by itself). A booked "Probe, then timer" start also sets the oven's Ends on to match.
@@ -48,7 +50,7 @@ This is for people comfortable running a small Linux server and changing DNS on 
 
 1. **anova-oven-rs in local mode, one server per oven**, with the oven redirected to it: see
    [Setting up the server](#setting-up-the-server). Build it from `main` as of 10 Dec 2026 or later
-   (commit `ac31144`): that's where the mid-cook controls and the boiler / evaporator sensors come from.
+   (commit `ac31144`): that's where the mid-cook controls, descale and the boiler / evaporator sensors come from.
 2. **MQTT** in Home Assistant, the same broker the servers publish to.
 3. **Home Assistant 2025.10 or later** (the package uses `default_entity_id`).
 4. For notifications with buttons, the **Home Assistant companion app**.
@@ -205,8 +207,13 @@ Check the configuration, then restart.
   sous vide (wet bulb) while steam is off, so turn steam up first. An oven made with `--no-steam` has no mode or
   steam controls on its page.
 - **Dial:** Heat starts the next cook as set up; Off stops; turning it changes the running cook's temperature.
+- **When the oven refuses a change**, a red message shows above "Set up the cook" (and on your phone). It clears
+  after 5 minutes or when the cook stops.
+- **Maintenance** (shown when the oven isn't cooking): "Descale required", and Descale, which opens the oven's
+  descale screen. Put the tray on the bottom and descaler in the tank, then press Start on the oven itself; it
+  can't be started or cancelled from Home Assistant.
 
-## Upgrading from 0.1.1
+## Upgrading from 0.1.1 or 0.1.2
 
 - Rebuild the server from current `main` (see [What you need](#what-you-need)).
 - **Before** restarting the upgraded server, run the new `anova-extra-sensors.py` once on each server. It deletes the
